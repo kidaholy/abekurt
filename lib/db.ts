@@ -1,5 +1,5 @@
 import mongoose from "mongoose"
-import "./dns-fix"
+// import "./dns-fix"
 
 const MONGODB_URI = process.env.MONGODB_URI || "mongodb://localhost:27017/restaurant-management"
 

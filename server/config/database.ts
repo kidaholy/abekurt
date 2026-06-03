@@ -1,5 +1,5 @@
 import mongoose from "mongoose"
-import "../../lib/dns-fix"
+// import "../../lib/dns-fix"
 
 
 let isConnected = false

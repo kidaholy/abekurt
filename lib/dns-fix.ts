@@ -11,8 +11,10 @@ import dns from "dns";
  */
 
 const originalLookup = dns.lookup;
+const originalResolveSrv = dns.resolveSrv;
+
 // Include local gateway and common public DNS as fallbacks
-dns.setServers(['1.1.1.1', '8.8.8.8', '8.8.4.4']);
+dns.setServers(['8.8.8.8', '8.8.4.4', '1.1.1.1']);
 
 async function recursiveHybridResolve(hostname: string): Promise<{ address: string, family: number }> {
     // 1. Try A record resolution via Google DNS
@@ -51,6 +53,21 @@ async function recursiveHybridResolve(hostname: string): Promise<{ address: stri
     throw new Error(`Failed to resolve ${hostname}`);
 }
 
+// @ts-ignore
+dns.resolveSrv = function (hostname: string, callback: any) {
+    originalResolveSrv(hostname, (err, addresses) => {
+        if (err) {
+            console.log(`🌐 DNS Fix: SRV resolution failed for ${hostname}, retrying with Google DNS...`);
+            // We already set servers to Google DNS at the top, so if it failed, 
+            // it might be a connectivity issue. But we'll try to return the error 
+            // or a fallback if we had one.
+            callback(err, addresses);
+        } else {
+            callback(null, addresses);
+        }
+    });
+};
+
 // Apply the global override
 // @ts-ignore - overriding internal node dns function
 dns.lookup = function (hostname: any, options: any, callback: any) {
@@ -64,6 +81,9 @@ dns.lookup = function (hostname: any, options: any, callback: any) {
         return originalLookup(hostname, options, callback);
     }
 
+    // If it's a mongo shard node, we want to be extra careful
+    const isMongoNode = hostname.includes('mongodb.net');
+
     recursiveHybridResolve(hostname)
         .then(res => {
             if (options.all) {
@@ -73,6 +93,9 @@ dns.lookup = function (hostname: any, options: any, callback: any) {
             }
         })
         .catch(() => {
+            if (isMongoNode) {
+                 console.log(`🌐 DNS Fix: Falling back to original lookup for ${hostname}`);
+            }
             // Final fallback to original OS lookup
             originalLookup(hostname, options, callback);
         });

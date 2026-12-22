@@ -503,51 +503,61 @@ export default function AdminOrdersPage() {
     }
   }
 
+  const delayedOrders = orders.filter(o => {
+    if (o.isDeleted || o.status === 'cancelled' || o.status === 'served' || o.status === 'completed') return false
+    return getOrderMetrics(o).delay > 0
+  })
+
   return (
     <ProtectedRoute requiredRoles={["admin"]}>
+      <style>{`
+        @keyframes delayedMarquee {
+          0% { transform: translateX(0); }
+          100% { transform: translateX(-50%); }
+        }
+        .delayed-marquee {
+          animation: delayedMarquee 22s linear infinite;
+        }
+        .delayed-marquee:hover {
+          animation-play-state: paused;
+        }
+      `}</style>
       <div className="min-h-screen bg-gray-50 p-6">
         <div className="max-w-7xl mx-auto space-y-6">
           <BentoNavbar />
 
-          {/* Active Delay Alerts */}
-          {orders.filter(o => {
-            if (o.isDeleted || o.status === 'cancelled' || o.status === 'served' || o.status === 'completed') return false
-            return getOrderMetrics(o).delay > 0
-          }).length > 0 && (
-              <div className="bg-red-50 border-2 border-red-200 rounded-[30px] p-6 shadow-lg">
-                <div className="flex items-center gap-4 mb-4">
-                  <div className="bg-red-500 text-white p-3 rounded-2xl shadow-md">
-                    <Clock className="h-6 w-6" />
-                  </div>
-                  <div>
-                    <h3 className="text-xl font-black text-red-700 uppercase tracking-tight">🚨 Action Required: Preparation Delays</h3>
-                    <p className="text-sm font-bold text-red-600/80 italic">The following orders have exceeded their preparation threshold!</p>
-                  </div>
+          {/* Active Delay Alerts: one compact horizontal ticker row */}
+          {delayedOrders.length > 0 && (
+            <div className="bg-red-50 border-2 border-red-200 rounded-2xl px-3 py-2 shadow-sm flex items-center gap-3 overflow-hidden">
+              <div className="flex items-center gap-2 shrink-0">
+                <div className="bg-red-500 text-white p-1.5 rounded-lg shadow-sm">
+                  <Clock className="h-4 w-4" />
                 </div>
-                <div className="flex flex-wrap gap-3">
-                  {orders.filter(o => {
-                    if (o.isDeleted || o.status === 'cancelled' || o.status === 'served' || o.status === 'completed') return false
-                    return getOrderMetrics(o).delay > 0
-                  }).map(o => {
+                <div className="leading-tight">
+                  <h3 className="text-xs font-black text-red-700 uppercase tracking-tight whitespace-nowrap">🚨 Preparation Delays</h3>
+                  <p className="text-[9px] font-bold text-red-600/80 italic whitespace-nowrap hidden sm:block">Orders exceeded their threshold!</p>
+                </div>
+              </div>
+              <div className="relative flex-1 min-w-0 overflow-hidden">
+                <div className="delayed-marquee flex items-center gap-2 w-max">
+                  {[...delayedOrders, ...delayedOrders].map((o, idx) => {
                     const { delay, threshold, isCompleted } = getOrderMetrics(o)
-
                     return (
-                      <div key={o._id} className="bg-white border-2 border-red-100 px-5 py-3 rounded-2xl flex items-center gap-3 shadow-sm relative overflow-hidden group">
-                        {isCompleted && <div className="absolute top-0 right-0 bg-green-500 text-white text-[8px] font-black px-2 py-0.5 rounded-bl-lg uppercase tracking-widest">Served</div>}
-                        <span className="font-black text-red-600 text-lg">#{o.orderNumber}</span>
-                        <div className="flex flex-col">
-                          <span className="text-[10px] font-black bg-red-50 text-red-700 px-2.5 py-1 rounded-full border border-red-100 uppercase tracking-tighter">
-                            ⏱️ {delay}m delay
-                          </span>
-                          <span className="text-[9px] font-bold text-gray-400 mt-0.5 ml-1 italic lowercase">{isCompleted ? `finished in ${threshold + delay}m` : `exceeded ${threshold}m target`}</span>
-                        </div>
-                        <span className="text-xs font-bold text-gray-400 uppercase tracking-widest border-l-2 border-gray-100 pl-3 ml-1">{o.tableNumber}</span>
+                      <div key={`${o._id}-${idx}`} className="bg-white border border-red-100 px-3 py-1 rounded-xl flex items-center gap-2 shadow-sm relative overflow-hidden shrink-0 whitespace-nowrap">
+                        {isCompleted && <div className="absolute top-0 right-0 bg-green-500 text-white text-[7px] font-black px-1.5 py-0.5 rounded-bl-lg uppercase tracking-widest">Served</div>}
+                        <span className="font-black text-red-600 text-sm">#{o.orderNumber}</span>
+                        <span className="text-[9px] font-black bg-red-50 text-red-700 px-2 py-0.5 rounded-full border border-red-100 uppercase tracking-tighter">
+                          ⏱️ {delay}m delay
+                        </span>
+                        <span className="text-[8px] font-bold text-gray-400 italic lowercase">{isCompleted ? `finished in ${threshold + delay}m` : `exceeded ${threshold}m target`}</span>
+                        <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest border-l border-gray-200 pl-2">{o.tableNumber}</span>
                       </div>
                     )
                   })}
                 </div>
               </div>
-            )}
+            </div>
+          )}
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* Sidebar - Filters & Stats */}

@@ -17,6 +17,7 @@ interface IOrderItem {
 
 interface IOrder extends Document {
   orderNumber: string
+  orderDay?: string
   items: IOrderItem[]
   totalAmount: number
   tax?: number
@@ -44,7 +45,9 @@ interface IOrder extends Document {
 
 const orderSchema = new Schema<IOrder>(
   {
-    orderNumber: { type: String, required: true, unique: true },
+    orderNumber: { type: String, required: true },
+    // Day key (YYYY-MM-DD, Ethiopia time). Order numbers restart from 1 each day.
+    orderDay: { type: String, index: true },
     items: [
       {
         menuItemId: { type: String, required: true },
@@ -99,6 +102,8 @@ orderSchema.index({ batchId: 1 })
 orderSchema.index({ "items.category": 1 })
 orderSchema.index({ createdBy: 1 })
 orderSchema.index({ createdAt: -1 })
+// One unique order number per day
+orderSchema.index({ orderDay: 1, orderNumber: 1 }, { unique: true })
 
 const Order = mongoose.models.Order || mongoose.model<IOrder>("Order", orderSchema)
 

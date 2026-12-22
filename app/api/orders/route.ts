@@ -10,6 +10,7 @@ import { calculateStockConsumption, applyStockAdjustment } from "@/lib/stock-log
 import { validateSession } from "@/lib/auth"
 import Batch from "@/lib/models/batch"
 import Table from "@/lib/models/table"
+import { getOrderDay } from "@/lib/order-day"
 
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key-change-this-in-production"
 
@@ -190,12 +191,15 @@ export async function POST(request: Request) {
     const stockConsumptionMap = await calculateStockConsumption(items)
     const stockIds = Array.from(stockConsumptionMap.keys())
 
+    // Order day (Ethiopia time). Order numbers restart from 1 each day.
+    const orderDay = getOrderDay(new Date())
+
     // FETCH DATA IN PARALLEL
-    const [linkedMenuItems, stockItems, recentOrders, tableData] = await Promise.all([
+    const [linkedMenuItems, stockItems, todayOrders, tableData] = await Promise.all([
       MenuItem.find({ _id: { $in: menuItemIds } }).populate('stockItemId'),
       Stock.find({ _id: { $in: stockIds } }),
-      // Fetch the last 50 numeric orders to find the true numeric maximum
-      (Order as any).find({ orderNumber: /^\d+$/ }, { orderNumber: 1 }).sort({ createdAt: -1 }).limit(50).lean(),
+      // Fetch today's numeric orders to find the highest number used today
+      (Order as any).find({ orderDay, orderNumber: /^\d+$/ }, { orderNumber: 1 }).lean(),
       tableId ? (Table as any).findById(tableId) :
         (tableNumber && tableNumber !== "Buy&Go" ? (Table as any).findOne({ tableNumber }) : null)
     ])
@@ -218,8 +222,8 @@ export async function POST(request: Request) {
       }
     }
 
-    // Robust Order Number Generation: Find absolute max from recent numeric orders
-    const numericOrders = (recentOrders as any[]).map(o => parseInt(o.orderNumber, 10)).filter(n => !isNaN(n));
+    // Order Number Generation: highest number of today + 1. Starts from 1 on a new day.
+    const numericOrders = (todayOrders as any[]).map(o => parseInt(o.orderNumber, 10)).filter(n => !isNaN(n));
     const maxOrderNumber = numericOrders.length > 0 ? Math.max(...numericOrders) : 0;
     let nextOrderNumber = maxOrderNumber + 1;
 
@@ -268,6 +272,7 @@ export async function POST(request: Request) {
       distributions: distributions || (distribution ? [distribution] : []),
       batchId,
       batchNumber,
+      orderDay,
       createdBy: decoded.id,
       thresholdMinutes: (() => {
         const foodItems = linkedMenuItems.filter(m => m.mainCategory?.toLowerCase() !== "drinks")

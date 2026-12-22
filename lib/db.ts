@@ -38,6 +38,30 @@ export async function connectDB() {
       ])
       console.log("📦 All Mongoose models registered")
 
+      // 🔢 Order numbers restart from 1 each day.
+      // Replace the old global unique index on orderNumber with a per-day unique index.
+      try {
+        const OrderModel = (await import("./models/order")).default as any
+        try {
+          const indexes = await OrderModel.collection.indexes()
+          const legacyUnique = indexes.find((i: any) => i.name === "orderNumber_1" && i.unique)
+          if (legacyUnique) {
+            await OrderModel.collection.dropIndex("orderNumber_1")
+            console.log("🔧 Dropped legacy unique index orderNumber_1")
+          }
+        } catch (indexError: any) {
+          if (indexError?.codeName !== "IndexNotFound") {
+            console.error("⚠️ Could not drop legacy orderNumber index:", indexError?.message)
+          }
+        }
+        await OrderModel.collection.createIndex(
+          { orderDay: 1, orderNumber: 1 },
+          { unique: true, name: "orderDay_1_orderNumber_1" }
+        )
+      } catch (indexError: any) {
+        console.error("⚠️ Could not update order indexes:", indexError?.message)
+      }
+
       return m
     })
   }

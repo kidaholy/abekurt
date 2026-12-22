@@ -7,7 +7,7 @@ import { useAuth } from "@/context/auth-context"
 import { useLanguage } from "@/context/language-context"
 import { useSettings } from "@/context/settings-context"
 import { ReportExporter, type ComprehensiveSection } from "@/lib/export-utils"
-import { Download, FileText, Printer, CheckCircle, Clock, ShoppingCart, AlertTriangle, Package, ChevronRight, Calendar as CalendarIcon } from "lucide-react"
+import { Download, FileText, Printer, CheckCircle, Clock, ShoppingCart, AlertTriangle, Package, ChevronRight, Calendar as CalendarIcon, Trash2 } from "lucide-react"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Calendar } from "@/components/ui/calendar"
 import { format } from "date-fns"
@@ -46,6 +46,9 @@ export default function ReportsPage() {
     const [inventorySearchTerm, setInventorySearchTerm] = useState("")
     const [orderHistoryTab, setOrderHistoryTab] = useState<'All' | 'Food' | 'Drinks'>('All')
     const [menuSalesTab, setMenuSalesTab] = useState<'Food' | 'Drinks'>('Food')
+    const [removing, setRemoving] = useState(false)
+    const [removeFrom, setRemoveFrom] = useState(format(new Date(), "yyyy-MM-dd"))
+    const [removeTo, setRemoveTo] = useState(format(new Date(), "yyyy-MM-dd"))
 
     // Context
     const { token } = useAuth()
@@ -125,6 +128,68 @@ export default function ReportsPage() {
         // Add limit and includeDeleted to ensure we get enough data for reports
         url += (url.includes('?') ? '&' : '?') + "includeDeleted=true&limit=1000"
         return url
+    }
+
+    const handleRemoveReport = async () => {
+        if (removing) return
+        if (!removeFrom || !removeTo) {
+            alert("Please select both the From date and the To date.")
+            return
+        }
+
+        const start = new Date(`${removeFrom}T00:00:00`)
+        const end = new Date(`${removeTo}T23:59:59.999`)
+        if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+            alert("Please select valid dates.")
+            return
+        }
+        if (end < start) {
+            alert("The To date must be the same as or after the From date.")
+            return
+        }
+
+        const fromLabel = format(start, "MMM dd, yyyy")
+        const toLabel = format(end, "MMM dd, yyyy")
+        const rangeText = `${start.toLocaleString()}  to  ${end.toLocaleString()}`
+
+        // First confirmation
+        const first = window.confirm(
+            `Remove report data from ${fromLabel} to ${toLabel}?\n\n` +
+            `This will permanently delete ALL orders, stock purchases/restocks, stock transfers, stock adjustments, expenses and transfer requests inside:\n${rangeText}\n\n` +
+            `Stock quantities will be reset to the state at the start of this range.\n\nDo you want to continue?`
+        )
+        if (!first) return
+
+        // Second confirmation
+        const second = window.confirm(
+            `FINAL CONFIRMATION\n\n` +
+            `This action CANNOT be undone. All data from ${fromLabel} to ${toLabel} will be removed from the database forever.\n\n` +
+            `Press OK to remove permanently.`
+        )
+        if (!second) return
+
+        setRemoving(true)
+        try {
+            const res = await fetch(
+                `/api/reports/remove?startDate=${encodeURIComponent(start.toISOString())}&endDate=${encodeURIComponent(end.toISOString())}`,
+                {
+                    method: "DELETE",
+                    headers: { Authorization: `Bearer ${token}` }
+                }
+            )
+            const data = await res.json()
+            if (!res.ok) {
+                alert(data.message || "Failed to remove report data")
+                return
+            }
+            alert(data.message)
+            await fetchAllData()
+        } catch (error) {
+            console.error("Failed to remove report data:", error)
+            alert("Failed to remove report data")
+        } finally {
+            setRemoving(false)
+        }
     }
 
     const goToSlide = (idx: number) => {
@@ -416,6 +481,52 @@ export default function ReportsPage() {
                                 <Printer size={16} />
                             </button>
                         </div>
+                    </div>
+
+                    {/* Remove Report Data: select from date to date */}
+                    <div className="bg-red-50 border border-red-200 rounded-xl p-3 md:p-4 flex flex-col lg:flex-row lg:items-center gap-3">
+                        <div className="flex items-center gap-2 text-red-700 shrink-0">
+                            <Trash2 size={16} />
+                            <div>
+                                <p className="text-xs font-black uppercase tracking-wide leading-tight">Remove Report Data</p>
+                                <p className="text-[10px] font-medium text-red-600/80 leading-tight">Select the duration to remove</p>
+                            </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 flex-1">
+                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest">From</label>
+                            <input
+                                type="date"
+                                value={removeFrom}
+                                max={removeTo || undefined}
+                                onChange={(e) => setRemoveFrom(e.target.value)}
+                                disabled={removing}
+                                className="px-2 py-1.5 bg-white border border-gray-200 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-red-500/30 focus:border-red-400"
+                            />
+                            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest">To</label>
+                            <input
+                                type="date"
+                                value={removeTo}
+                                min={removeFrom || undefined}
+                                onChange={(e) => setRemoveTo(e.target.value)}
+                                disabled={removing}
+                                className="px-2 py-1.5 bg-white border border-gray-200 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-red-500/30 focus:border-red-400"
+                            />
+                            {removeFrom && removeTo && (
+                                <span className="text-[10px] font-bold text-gray-500 ml-1">
+                                    {format(new Date(`${removeFrom}T00:00:00`), "MMM dd, yyyy")} to {format(new Date(`${removeTo}T00:00:00`), "MMM dd, yyyy")}
+                                </span>
+                            )}
+                        </div>
+
+                        <button
+                            onClick={handleRemoveReport}
+                            disabled={removing}
+                            className="flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-black uppercase bg-red-600 text-white hover:bg-red-700 transition-colors shadow-sm disabled:opacity-50 shrink-0"
+                        >
+                            <Trash2 size={14} />
+                            {removing ? "Removing..." : "Remove Data"}
+                        </button>
                     </div>
 
                     {/* Main Layout: Side Tabs + Slide Panel */}
